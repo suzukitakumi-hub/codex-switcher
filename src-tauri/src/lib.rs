@@ -1,4 +1,4 @@
-//! Codex Switcher - Multi-account manager for Codex CLI
+//! Codex Switcher Plus - Multi-account manager for Codex CLI
 
 pub mod api;
 #[cfg(desktop)]
