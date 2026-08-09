@@ -1,10 +1,11 @@
-//! Codex Switcher - Multi-account manager for Codex CLI
+//! Codex Switcher Plus - Multi-account manager for Codex CLI
 
 pub mod api;
 #[cfg(desktop)]
 pub mod app_menu;
 pub mod auth;
 pub mod commands;
+pub mod fsutil;
 #[cfg(desktop)]
 pub mod tray;
 pub mod types;

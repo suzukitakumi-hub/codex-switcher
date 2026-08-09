@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 
+use crate::fsutil::atomic_write_with_backup;
 use crate::types::{AccountsStore, AppSettings, AuthData, StoredAccount};
 
 /// Get the path to the codex-switcher config directory
@@ -59,21 +60,9 @@ pub fn load_app_settings() -> Result<AppSettings> {
 pub fn save_app_settings(settings: &AppSettings) -> Result<()> {
     let path = get_settings_file()?;
 
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("Failed to create config directory: {}", parent.display()))?;
-    }
-
     let content = serde_json::to_string_pretty(settings).context("Failed to serialize settings")?;
-    fs::write(&path, content)
+    atomic_write_with_backup(&path, content.as_bytes(), Some(0o600))
         .with_context(|| format!("Failed to write settings file: {}", path.display()))?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let perms = fs::Permissions::from_mode(0o600);
-        fs::set_permissions(&path, perms)?;
-    }
 
     Ok(())
 }
@@ -82,25 +71,11 @@ pub fn save_app_settings(settings: &AppSettings) -> Result<()> {
 pub fn save_accounts(store: &AccountsStore) -> Result<()> {
     let path = get_accounts_file()?;
 
-    // Ensure the config directory exists
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("Failed to create config directory: {}", parent.display()))?;
-    }
-
     let content =
         serde_json::to_string_pretty(store).context("Failed to serialize accounts store")?;
 
-    fs::write(&path, content)
+    atomic_write_with_backup(&path, content.as_bytes(), Some(0o600))
         .with_context(|| format!("Failed to write accounts file: {}", path.display()))?;
-
-    // Set restrictive permissions on Unix
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let perms = fs::Permissions::from_mode(0o600);
-        fs::set_permissions(&path, perms)?;
-    }
 
     Ok(())
 }

@@ -5,7 +5,7 @@ use std::process::Command;
 #[cfg(any(windows, test))]
 use anyhow::Context;
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use std::collections::HashMap;
 
 #[cfg(any(unix, windows, test))]
@@ -62,11 +62,25 @@ struct UnixProcessSnapshot {
     uid_by_pid: HashMap<u32, u32>,
 }
 
+#[cfg(windows)]
+struct WindowsProcessSnapshot {
+    children_by_parent: HashMap<u32, Vec<u32>>,
+}
+
 const CODEX_RUNNING_SWITCH_BLOCKED_PREFIX: &str = "Cannot switch accounts while ";
 
 /// Check for running Codex processes
 #[tauri::command]
 pub async fn check_codex_processes() -> Result<CodexProcessInfo, String> {
+    // On Windows this now debounces over up to ~500ms (see
+    // find_windows_codex_processes), which would otherwise block a tokio
+    // worker thread if run directly on the async task.
+    tokio::task::spawn_blocking(check_codex_processes_blocking)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn check_codex_processes_blocking() -> Result<CodexProcessInfo, String> {
     let (pids, bg_count) = find_codex_processes().map_err(|e| e.to_string())?;
     let count = pids.len();
 
@@ -170,11 +184,35 @@ fn kill_codex_processes_blocking() -> Result<KillCodexProcessesResult, String> {
         failed_pids = still_failed;
     }
 
+    // `taskkill`/`kill -9` return as soon as the signal is sent, not once the
+    // OS has actually finished tearing the process down and released its
+    // handles/file locks. A caller that immediately re-launches Codex or
+    // re-checks `can_switch` can still see the old instance for a moment,
+    // which is what let ghost processes and doubled-up launches happen.
+    // Give the reported-killed PIDs a bounded window to actually disappear.
+    wait_for_processes_to_exit(&killed_pids, std::time::Duration::from_millis(2000));
+
     Ok(KillCodexProcessesResult {
         targeted_count,
         killed_pids,
         failed_pids,
     })
+}
+
+fn wait_for_processes_to_exit(pids: &[u32], timeout: std::time::Duration) {
+    if pids.is_empty() {
+        return;
+    }
+
+    let poll_interval = std::time::Duration::from_millis(100);
+    let deadline = std::time::Instant::now() + timeout;
+
+    while std::time::Instant::now() < deadline {
+        if !pids.iter().any(|&pid| process_exists(pid)) {
+            return;
+        }
+        std::thread::sleep(poll_interval);
+    }
 }
 
 #[cfg(unix)]
@@ -213,7 +251,96 @@ fn expand_process_targets(root_pids: &[u32], snapshot: Option<&UnixProcessSnapsh
 
 #[cfg(windows)]
 fn expand_process_targets(root_pids: &[u32]) -> Vec<u32> {
-    root_pids.to_vec()
+    // `taskkill /F /T` kills the process tree Windows still considers a
+    // child, but crashpad-handler is started with `--monitor-self`
+    // specifically so it can outlive a killed parent and keep watching for
+    // crash reports. That leaves it (and anything it spawns) behind as a
+    // window-less zombie after a force-close, which then confuses the next
+    // launch's single-instance detection. Enumerate the real process tree
+    // ourselves so every descendant gets an explicit kill, not just whatever
+    // `/T` still recognizes as attached.
+    let snapshot = read_windows_process_snapshot();
+    let mut targets = Vec::new();
+    let mut visited = HashSet::new();
+
+    if let Some(snapshot) = &snapshot {
+        for root_pid in root_pids {
+            let mut stack = snapshot
+                .children_by_parent
+                .get(root_pid)
+                .cloned()
+                .unwrap_or_default();
+            while let Some(pid) = stack.pop() {
+                if !visited.insert(pid) {
+                    continue;
+                }
+                targets.push(pid);
+
+                if let Some(children) = snapshot.children_by_parent.get(&pid) {
+                    stack.extend(children.iter().copied());
+                }
+            }
+        }
+    }
+
+    for root_pid in root_pids {
+        if visited.insert(*root_pid) {
+            targets.push(*root_pid);
+        }
+    }
+
+    targets
+}
+
+#[cfg(windows)]
+fn read_windows_process_snapshot() -> Option<WindowsProcessSnapshot> {
+    let output = Command::new("powershell.exe")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "Get-CimInstance Win32_Process | Select-Object @{N='ProcessId';E={[uint32]$_.ProcessId}},@{N='ParentProcessId';E={[uint32]$_.ParentProcessId}} | ConvertTo-Json -Compress",
+        ])
+        .output()
+        .ok()?;
+
+    if !output.status.success() {
+        return None;
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let trimmed = stdout.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Entry {
+        #[serde(rename = "ProcessId")]
+        process_id: u32,
+        #[serde(rename = "ParentProcessId")]
+        parent_process_id: u32,
+    }
+
+    let value: serde_json::Value = serde_json::from_str(trimmed).ok()?;
+    let entries: Vec<Entry> = match value {
+        serde_json::Value::Array(values) => values
+            .into_iter()
+            .filter_map(|value| serde_json::from_value(value).ok())
+            .collect(),
+        value => serde_json::from_value(value).ok().into_iter().collect(),
+    };
+
+    let mut children_by_parent: HashMap<u32, Vec<u32>> = HashMap::new();
+    for entry in entries {
+        children_by_parent
+            .entry(entry.parent_process_id)
+            .or_default()
+            .push(entry.process_id);
+    }
+
+    Some(WindowsProcessSnapshot { children_by_parent })
 }
 
 #[cfg(unix)]
@@ -359,7 +486,7 @@ fn process_exists(pid: u32) -> bool {
 }
 
 /// Find all running codex processes. Returns (active_pids, background_count)
-fn find_codex_processes() -> anyhow::Result<(Vec<u32>, usize)> {
+pub(crate) fn find_codex_processes() -> anyhow::Result<(Vec<u32>, usize)> {
     #[cfg(unix)]
     {
         let mut pids = Vec::new();
@@ -542,6 +669,43 @@ fn read_macos_app_bundle_identifier(command: &str, process_name: Option<&str>) -
 
 #[cfg(windows)]
 fn find_windows_codex_processes() -> anyhow::Result<(Vec<u32>, usize)> {
+    // A single snapshot can land in the split second after Codex launches:
+    // the process exists but its main window hasn't been created yet and the
+    // renderer/app-server children haven't spawned, so `has_window`,
+    // `has_renderer`, and `has_app_server` are all still false. That reads as
+    // "Codex isn't running" and lets account switching proceed against a
+    // Codex instance that's mid-startup, which is what left auth.json (and
+    // Codex itself) in an inconsistent state.
+    //
+    // A false "still running" only costs the user a retry, but a false "not
+    // running" corrupts state — so trust any non-empty result immediately,
+    // and only trust an empty result once it's held steady across a second
+    // look a short beat later.
+    let mut last_empty: Option<(Vec<u32>, usize)> = None;
+
+    for attempt in 0..3 {
+        let (pids, bg_count) = find_windows_codex_processes_snapshot()?;
+
+        if !pids.is_empty() {
+            return Ok((pids, bg_count));
+        }
+
+        if last_empty.is_some() {
+            return Ok((pids, bg_count));
+        }
+
+        last_empty = Some((pids, bg_count));
+
+        if attempt < 2 {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+    }
+
+    Ok(last_empty.unwrap_or_default())
+}
+
+#[cfg(windows)]
+fn find_windows_codex_processes_snapshot() -> anyhow::Result<(Vec<u32>, usize)> {
     // tasklist counts every Electron helper (`--type=gpu-process`, crashpad, renderer, etc.),
     // which inflates the badge and incorrectly blocks switching. Use PowerShell so we can inspect
     // the command line and only count live top-level app instances.

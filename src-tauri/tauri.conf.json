@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Codex Switcher",
+  "productName": "Codex Switcher Plus",
   "version": "0.2.9",
-  "identifier": "com.lampese.codex-switcher",
+  "identifier": "com.suzukitakumi.codex-switcher-plus",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "macOSPrivateApi": true,
     "windows": [
       {
-        "title": "Codex Switcher",
+        "title": "Codex Switcher Plus",
         "width": 900,
         "height": 700,
         "minWidth": 600,
@@ -38,9 +38,9 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI0MUQ4MjE5MjMxNkMxRjgKUldUNHdSWWpHWUlkdFBvWENvQ0d4aG1BdVVueUlTWXAxQmprMFBCOEsxT2NmakhQY0FxbjNsb3cK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAyMzEyRkU3QTU0QTFCRjEKUldUeEcwcWw1eTh4QXJScmxtVGMxR25sQjRMR2RjSTNPdTc1cFNDK0JXMzN2ejg5ekV6WUFDM3MK",
       "endpoints": [
-        "https://github.com/Lampese/codex-switcher/releases/latest/download/latest.json"
+        "https://github.com/suzukitakumi-hub/codex-switcher/releases/latest/download/latest.json"
       ]
     }
   }
