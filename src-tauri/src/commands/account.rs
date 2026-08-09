@@ -7,7 +7,7 @@ use crate::auth::{
 };
 use crate::types::{AccountInfo, AccountsStore, AuthData, ImportAccountsSummary, StoredAccount};
 
-use super::process::ensure_codex_not_running;
+use super::process::{ensure_codex_not_running, find_codex_processes};
 
 use anyhow::Context;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
@@ -128,7 +128,12 @@ pub async fn add_account_from_auth_json_text(
 /// Switch to a different account
 #[tauri::command]
 pub async fn switch_account(account_id: String) -> Result<(), String> {
-    switch_account_by_id(&account_id)
+    // switch_account_by_id does blocking file IO and (on Windows) the
+    // debounced process check, which can now take up to ~500ms; keep that
+    // off the async runtime's worker thread.
+    tokio::task::spawn_blocking(move || switch_account_by_id(&account_id))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 pub fn switch_account_by_id(account_id: &str) -> Result<(), String> {
@@ -145,6 +150,21 @@ pub fn switch_account_by_id(account_id: &str) -> Result<(), String> {
 
     // Write to ~/.codex/auth.json
     switch_to_account(account).map_err(|e| e.to_string())?;
+
+    // There's an unavoidable gap between the check above and the write just
+    // completing: nothing stops Codex from being launched in that window,
+    // and it isn't cooperating with any lock we could take here. We can't
+    // close the race, but we can at least detect it immediately after the
+    // write instead of leaving a silently inconsistent session for the user
+    // to puzzle over later.
+    if let Ok((pids, _)) = find_codex_processes() {
+        if !pids.is_empty() {
+            eprintln!(
+                "[account] Codex process(es) {pids:?} appeared while switching accounts; \
+                 restart Codex so it picks up the credentials that were just written."
+            );
+        }
+    }
 
     // Update the active account in our store
     set_active_account(account_id).map_err(|e| e.to_string())?;

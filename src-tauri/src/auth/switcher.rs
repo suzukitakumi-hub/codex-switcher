@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use chrono::Utc;
 
+use crate::fsutil::atomic_write_with_backup;
 use crate::types::{
     parse_chatgpt_id_token_claims, AuthData, AuthDotJson, StoredAccount, TokenData,
 };
@@ -40,16 +41,12 @@ pub fn switch_to_account(account: &StoredAccount) -> Result<()> {
     let content =
         serde_json::to_string_pretty(&auth_json).context("Failed to serialize auth.json")?;
 
-    fs::write(&auth_path, content)
+    // Written atomically (temp file + rename) with a `.bak` of the previous
+    // contents kept alongside it: a crash or concurrent read from the Codex
+    // app mid-write must never be able to observe a truncated/corrupt
+    // auth.json, since that's what makes the desktop app fail to start.
+    atomic_write_with_backup(&auth_path, content.as_bytes(), Some(0o600))
         .with_context(|| format!("Failed to write auth.json: {}", auth_path.display()))?;
-
-    // Set restrictive permissions on Unix
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let perms = fs::Permissions::from_mode(0o600);
-        fs::set_permissions(&auth_path, perms)?;
-    }
 
     Ok(())
 }
