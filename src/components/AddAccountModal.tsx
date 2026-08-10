@@ -207,7 +207,7 @@ export function AddAccountModal({
                     </button>
                   </div>
                   {!tauriRuntime && (
-                    <p className="text-xs text-amber-600">
+                    <p className="text-xs text-gray-600 dark:text-gray-400 font-medium">
                       {strings.addAccount.localhostWarning}
                     </p>
                   )}
@@ -242,7 +242,7 @@ export function AddAccountModal({
 
           {/* Error */}
           {error && (
-            <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-700 rounded-lg text-red-600 dark:text-red-300 text-sm">
+            <div className="p-3 bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100 font-medium text-sm">
               {error}
             </div>
           )}

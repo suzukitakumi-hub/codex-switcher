@@ -354,7 +354,7 @@ function TrayMenu() {
                       })}
                     </span>
                   ) : usage?.error ? (
-                    <span className="block truncate text-xs text-red-500 dark:text-red-400">
+                    <span className="block truncate text-xs text-gray-900 dark:text-gray-100 font-medium">
                       {strings.tray.usageUnavailable}
                     </span>
                   ) : account.email ? (
@@ -373,7 +373,7 @@ function TrayMenu() {
       </div>
 
       {error && (
-        <div className="border-t border-gray-100 px-3 py-2 text-xs text-red-600 dark:border-gray-800 dark:text-red-400">
+        <div className="border-t border-gray-100 px-3 py-2 text-xs text-gray-900 dark:border-gray-800 dark:text-gray-100 font-medium">
           {error}
         </div>
       )}
@@ -415,7 +415,7 @@ function TrayMenu() {
         </button>
         <button
           onClick={() => void invokeBackend("quit_app")}
-          className="rounded-lg px-2 py-1.5 text-sm text-gray-500 transition-colors hover:bg-gray-100 hover:text-red-600 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-red-400"
+          className="rounded-lg px-2 py-1.5 text-sm text-gray-500 transition-colors hover:bg-gray-900 hover:text-white dark:text-gray-400 dark:hover:bg-gray-100 dark:hover:text-gray-900"
         >
           {strings.tray.quit}
         </button>

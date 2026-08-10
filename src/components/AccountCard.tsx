@@ -63,21 +63,21 @@ function getSubscriptionStatus(
   if (remainingMs <= 0) {
     return {
       label: strings.accountCard.expired(formattedDate),
-      className: "text-red-500 dark:text-red-400",
+      className: "text-gray-900 dark:text-gray-100 font-semibold",
     };
   }
 
   if (remainingMs <= 3 * 24 * 60 * 60 * 1000) {
     return {
       label: strings.accountCard.until(formattedDate),
-      className: "text-red-500 dark:text-red-400",
+      className: "text-gray-900 dark:text-gray-100 font-semibold",
     };
   }
 
   if (remainingMs <= 7 * 24 * 60 * 60 * 1000) {
     return {
       label: strings.accountCard.until(formattedDate),
-      className: "text-amber-500 dark:text-amber-400",
+      className: "text-gray-600 dark:text-gray-400 font-medium",
     };
   }
 
@@ -388,7 +388,7 @@ export function AccountCard({
         </button>
         <button
           onClick={onDelete}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 dark:bg-gray-800 hover:bg-red-50 dark:hover:bg-red-900/20 text-gray-400 dark:text-gray-500 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 dark:bg-gray-800 hover:bg-gray-900 dark:hover:bg-gray-100 text-gray-400 dark:text-gray-500 hover:text-white dark:hover:text-gray-900 transition-colors"
           title={strings.accountCard.removeAccount}
         >
           <CloseIcon className="h-4 w-4" />

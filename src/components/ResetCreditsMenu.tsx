@@ -25,17 +25,17 @@ function getResetCreditsTone(resetCredits: AccountResetCredits | null): {
 
   if (remainingMs <= 3 * dayMs) {
     return {
-      container: "border-red-200 bg-red-50/70 dark:border-red-800 dark:bg-red-950/30",
-      badge: "border-red-200 bg-red-100 text-red-700 dark:border-red-700 dark:bg-red-900/50 dark:text-red-300",
-      text: "text-red-700/80 dark:text-red-300/80",
+      container: "border-gray-400 bg-gray-100 dark:border-gray-500 dark:bg-gray-800",
+      badge: "border-gray-400 bg-gray-900 text-white dark:border-gray-500 dark:bg-gray-100 dark:text-gray-900",
+      text: "text-gray-900 dark:text-gray-100 font-semibold",
     };
   }
 
   if (remainingMs <= 10 * dayMs) {
     return {
-      container: "border-amber-200 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/30",
-      badge: "border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-300",
-      text: "text-amber-700/80 dark:text-amber-300/80",
+      container: "border-gray-300 bg-gray-50 dark:border-gray-600 dark:bg-gray-900/60",
+      badge: "border-gray-300 bg-gray-200 text-gray-800 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200",
+      text: "text-gray-700 dark:text-gray-300 font-medium",
     };
   }
 

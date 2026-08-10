@@ -176,7 +176,7 @@ export function UpdateChecker() {
 
         {status.kind === "error" && (
           <div className="flex items-center justify-between">
-            <p className="text-sm text-red-600 dark:text-red-300">
+            <p className="text-sm text-gray-900 dark:text-gray-100 font-semibold">
               {strings.updateChecker.failed(status.message)}
             </p>
             <button

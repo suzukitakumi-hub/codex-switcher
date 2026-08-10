@@ -74,15 +74,32 @@ export interface RemainingTone {
   dot: string;
 }
 
-/** Tone for a rate-limit window based on % remaining. Uses the app's 3-color palette. */
+/**
+ * Tone for a rate-limit window based on % remaining. The palette is
+ * monochrome plus a single accent color: plenty-left uses the accent,
+ * low/critical fall back to grayscale weight (darker + bolder) instead of
+ * additional hues.
+ */
 export function remainingTone(remainingPercent: number): RemainingTone {
   if (remainingPercent <= 10) {
-    return { text: "text-red-600 dark:text-red-400", bar: "bg-red-500", dot: "bg-red-500" };
+    return {
+      text: "text-gray-900 dark:text-gray-100 font-semibold",
+      bar: "bg-gray-900 dark:bg-gray-100",
+      dot: "bg-gray-900 dark:bg-gray-100",
+    };
   }
   if (remainingPercent <= 30) {
-    return { text: "text-amber-600 dark:text-amber-400", bar: "bg-amber-500", dot: "bg-amber-500" };
+    return {
+      text: "text-gray-600 dark:text-gray-400 font-medium",
+      bar: "bg-gray-500 dark:bg-gray-400",
+      dot: "bg-gray-500 dark:bg-gray-400",
+    };
   }
-  return { text: "text-emerald-600 dark:text-emerald-400", bar: "bg-emerald-500", dot: "bg-emerald-500" };
+  return {
+    text: "text-emerald-600 dark:text-emerald-400",
+    bar: "bg-emerald-500",
+    dot: "bg-emerald-500",
+  };
 }
 
 export function formatError(err: unknown, fallback = "Unknown error"): string {

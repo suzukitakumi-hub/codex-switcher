@@ -1299,7 +1299,7 @@ function App() {
                 onClick={() => {
                   void appWindow.close();
                 }}
-                className="flex h-8 w-8 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-red-500 hover:text-white dark:text-gray-400 dark:hover:bg-red-500 dark:hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-900 hover:text-white dark:text-gray-400 dark:hover:bg-gray-100 dark:hover:text-gray-900"
                 title={strings.windowControls.close}
               >
                 <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -1322,12 +1322,12 @@ function App() {
                     <div className="inline-flex items-center gap-1">
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs border ${hasRunningProcesses
-                            ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700"
+                            ? "bg-gray-100 text-gray-700 border-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600"
                             : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700"
                           }`}
                       >
                         <span
-                          className={`inline-block w-1.5 h-1.5 rounded-full ${hasRunningProcesses ? "bg-amber-500" : "bg-emerald-500"
+                          className={`inline-block w-1.5 h-1.5 rounded-full ${hasRunningProcesses ? "bg-gray-500" : "bg-emerald-500"
                             }`}
                         ></span>
                         <span>
@@ -1343,7 +1343,7 @@ function App() {
                             setForceCloseConfirmOpen(true);
                           }}
                           disabled={isForceClosingCodex}
-                          className="inline-flex items-center rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300 dark:hover:bg-red-900/30"
+                          className="inline-flex items-center rounded-md border border-gray-900 bg-gray-900 px-2 py-0.5 text-xs font-medium text-white transition-colors hover:bg-gray-800 disabled:opacity-50 dark:border-gray-100 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-300"
                           title={strings.header.forceCloseTooltip}
                         >
                           {strings.header.forceClose}
@@ -1461,7 +1461,7 @@ function App() {
                             </span>
                             <button
                               onClick={() => handleRemoveTimedWarmupTime(time)}
-                              className="text-gray-400 transition-colors hover:text-red-500"
+                              className="text-gray-400 transition-colors hover:text-gray-900 dark:hover:text-gray-100"
                               title={strings.header.removeTime(time)}
                             >
                               <CloseIcon className="h-3.5 w-3.5" />
@@ -1586,7 +1586,7 @@ function App() {
           </div>
         ) : error ? (
           <div className="text-center py-20">
-            <div className="text-red-600 dark:text-red-300 mb-2">{strings.main.failedToLoad}</div>
+            <div className="text-gray-900 dark:text-gray-100 font-semibold mb-2">{strings.main.failedToLoad}</div>
             <p className="text-sm text-gray-500 dark:text-gray-400">{error}</p>
           </div>
         ) : accounts.length === 0 ? (
@@ -1814,8 +1814,8 @@ function App() {
         <div
           className={`fixed bottom-20 left-1/2 -translate-x-1/2 px-4 py-3 rounded-lg shadow-lg text-sm ${
             warmupToast.isError
-              ? "bg-red-600 text-white"
-              : "bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-900/30 dark:text-amber-200 dark:border-amber-700"
+              ? "bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900"
+              : "bg-white text-gray-900 border border-gray-200 dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700"
           }`}
         >
           {warmupToast.message}
@@ -1824,7 +1824,7 @@ function App() {
 
       {/* Delete Confirmation Toast */}
       {deleteConfirmId && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-3 bg-red-600 text-white rounded-lg shadow-lg text-sm">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-3 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 rounded-lg shadow-lg text-sm">
           {strings.deleteConfirm.confirmAgain}
         </div>
       )}
@@ -1846,7 +1846,7 @@ function App() {
                   {strings.forceCloseModal.switchAfterClose(pendingTraySwitchAccount.name)}
                 </p>
               )}
-              <p className="text-sm text-red-600 dark:text-red-300">
+              <p className="text-sm text-gray-900 dark:text-gray-100 font-semibold">
                 {strings.forceCloseModal.unsavedWarning}
               </p>
             </div>
@@ -1866,7 +1866,7 @@ function App() {
                   void handleForceCloseConfirm();
                 }}
                 disabled={isForceClosingCodex}
-                className="px-4 py-2.5 text-sm font-medium rounded-lg bg-red-600 hover:bg-red-700 text-white transition-colors disabled:opacity-50"
+                className="px-4 py-2.5 text-sm font-medium rounded-lg bg-gray-900 hover:bg-gray-800 dark:bg-gray-100 dark:hover:bg-gray-300 text-white dark:text-gray-900 transition-colors disabled:opacity-50"
               >
                 {isForceClosingCodex
                   ? strings.forceCloseModal.forceClosing
@@ -1958,7 +1958,7 @@ function App() {
             </div>
             <div className="p-5 space-y-4">
               {configModalMode === "slim_import" ? (
-                <p className="text-sm text-amber-700 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 rounded-lg px-3 py-2">
+                <p className="text-sm text-gray-700 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2">
                   {strings.configModal.importNotice}
                 </p>
               ) : (
@@ -1980,7 +1980,7 @@ function App() {
                 className="w-full h-48 px-4 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-sm text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-gray-400 dark:focus:border-gray-500 focus:ring-1 focus:ring-gray-400 dark:focus:ring-gray-500 font-mono"
               />
               {configModalError && (
-                <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-700 rounded-lg text-red-600 dark:text-red-300 text-sm">
+                <div className="p-3 bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100 font-medium text-sm">
                   {configModalError}
                 </div>
               )}
