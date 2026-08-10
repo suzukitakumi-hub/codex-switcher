@@ -1,31 +1,13 @@
 import type { UsageInfo } from "../types";
+import { formatResetCountdown, remainingTone } from "../lib/formatting";
+import { formatAbsoluteDateTime } from "../lib/dateFormat";
+import { useLocale } from "../lib/i18n/LocaleProvider";
+import type { Dictionary } from "../lib/i18n/dictionary";
+import type { Locale } from "../lib/i18n/locale";
 
 interface UsageBarProps {
   usage?: UsageInfo;
   loading?: boolean;
-}
-
-function formatResetTime(resetAt: number | null | undefined): string {
-  if (!resetAt) return "";
-  const now = Math.floor(Date.now() / 1000);
-  const diff = resetAt - now;
-  if (diff <= 0) return "now";
-  if (diff < 60) return `${diff}s`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m`;
-  return `${Math.floor(diff / 3600)}h ${Math.floor((diff % 3600) / 60)}m`;
-}
-
-function formatExactResetTime(resetAt: number | null | undefined): string {
-  if (!resetAt) return "";
-
-  const date = new Date(resetAt * 1000);
-  const month = new Intl.DateTimeFormat(undefined, { month: "long" }).format(date);
-  const day = date.getDate();
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  const period = date.getHours() >= 12 ? "PM" : "AM";
-  const hour12 = date.getHours() % 12 || 12;
-
-  return `${month} ${day}, ${hour12}:${minutes} ${period}`;
 }
 
 function formatWindowDuration(minutes: number | null | undefined): string {
@@ -41,40 +23,38 @@ function RateLimitBar({
   usedPercent,
   windowMinutes,
   resetsAt,
+  strings,
+  locale,
 }: {
   label: string;
   usedPercent: number;
   windowMinutes?: number | null;
   resetsAt?: number | null;
+  strings: Dictionary;
+  locale: Locale;
 }) {
   // Calculate remaining percentage
   const remainingPercent = Math.max(0, 100 - usedPercent);
-  
-  // Color based on remaining (green = plenty left, red = almost none left)
-  const colorClass =
-    remainingPercent <= 10
-      ? "bg-red-500"
-      : remainingPercent <= 30
-        ? "bg-amber-500"
-        : "bg-emerald-500";
+  const tone = remainingTone(remainingPercent);
 
   const windowLabel = formatWindowDuration(windowMinutes);
-  const resetLabel = formatResetTime(resetsAt);
-  const exactResetLabel = formatExactResetTime(resetsAt);
+  const resetLabel = formatResetCountdown(resetsAt, locale);
+  const exactResetLabel = formatAbsoluteDateTime(resetsAt, locale);
 
   return (
     <div className="space-y-1">
       <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400">
         <span>{label} {windowLabel && `(${windowLabel})`}</span>
         <span>
-          {remainingPercent.toFixed(0)}% left
-          {resetLabel && ` • resets ${resetLabel}`}
-          {resetLabel && exactResetLabel && ` (${exactResetLabel})`}
+          {strings.usage.percentLeft(remainingPercent.toFixed(0))}
+          {resetLabel &&
+            ` • ${resetLabel === "now" ? strings.usage.resetsNow : strings.usage.resetsIn(resetLabel)}`}
+          {resetLabel && resetLabel !== "now" && exactResetLabel && ` (${exactResetLabel})`}
         </span>
       </div>
       <div className="h-1.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
         <div
-          className={`h-full transition-all duration-300 ${colorClass}`}
+          className={`h-full transition-all duration-300 ${tone.bar}`}
           style={{ width: `${Math.min(remainingPercent, 100)}%` }}
         ></div>
       </div>
@@ -83,11 +63,13 @@ function RateLimitBar({
 }
 
 export function UsageBar({ usage, loading }: UsageBarProps) {
+  const { locale, strings } = useLocale();
+
   if (loading && !usage) {
     return (
       <div className="space-y-2">
         <div className="text-xs text-gray-400 dark:text-gray-500 italic animate-pulse">
-          Fetching usage...
+          {strings.usage.fetching}
         </div>
         <div className="h-1.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden animate-pulse">
           <div className="h-full w-2/3 bg-gray-200 dark:bg-gray-700"></div>
@@ -99,7 +81,7 @@ export function UsageBar({ usage, loading }: UsageBarProps) {
   if (!usage) {
     return (
       <div className="text-xs text-gray-400 dark:text-gray-500 italic py-1 animate-pulse">
-        Fetching usage...
+        {strings.usage.fetching}
       </div>
     );
   }
@@ -118,7 +100,7 @@ export function UsageBar({ usage, loading }: UsageBarProps) {
   if (!hasPrimary && !hasSecondary) {
     return (
       <div className="text-xs text-gray-400 dark:text-gray-500 italic py-1">
-        No rate limit data
+        {strings.usage.noData}
       </div>
     );
   }
@@ -127,23 +109,27 @@ export function UsageBar({ usage, loading }: UsageBarProps) {
     <div className="space-y-2">
       {hasPrimary && (
         <RateLimitBar
-          label="5h Limit"
+          label={strings.usage.sessionLabel}
           usedPercent={usage.primary_used_percent!}
           windowMinutes={usage.primary_window_minutes}
           resetsAt={usage.primary_resets_at}
+          strings={strings}
+          locale={locale}
         />
       )}
       {hasSecondary && (
         <RateLimitBar
-          label="Weekly Limit"
+          label={strings.usage.weeklyLabel}
           usedPercent={usage.secondary_used_percent!}
           windowMinutes={usage.secondary_window_minutes}
           resetsAt={usage.secondary_resets_at}
+          strings={strings}
+          locale={locale}
         />
       )}
       {usage.credits_balance && (
         <div className="text-xs text-gray-500 dark:text-gray-400">
-          Credits: {usage.credits_balance}
+          {strings.usage.credits(String(usage.credits_balance))}
         </div>
       )}
     </div>

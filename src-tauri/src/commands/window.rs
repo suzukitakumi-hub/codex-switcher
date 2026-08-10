@@ -9,7 +9,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use crate::{
     auth::{load_app_settings, save_app_settings},
-    types::{DockDisplayMode, UsageInfo},
+    types::{AppLocale, DockDisplayMode, UsageInfo},
 };
 
 /// Label of the borderless tray popup window.
@@ -131,6 +131,34 @@ pub fn set_dock_display_mode(
         let _ = (app, mode);
         Ok(None)
     }
+}
+
+/// Current UI language for native menus. Cross-platform, unlike dock mode.
+#[tauri::command]
+pub fn get_locale() -> AppLocale {
+    load_app_settings().unwrap_or_default().locale
+}
+
+/// Set the UI language for native menus and rebuild them immediately.
+/// Mirrors update_tray_display_mode's save-then-refresh pattern.
+#[tauri::command]
+pub fn set_locale(app: AppHandle, locale: AppLocale) -> Result<AppLocale, String> {
+    let mut settings = load_app_settings().unwrap_or_default();
+    if settings.locale != locale {
+        settings.locale = locale;
+        save_app_settings(&settings).map_err(|error| error.to_string())?;
+
+        #[cfg(desktop)]
+        {
+            if let Err(error) = crate::app_menu::refresh(&app) {
+                eprintln!("Failed to refresh app menu: {error}");
+            }
+            crate::tray::refresh(&app);
+        }
+        #[cfg(not(desktop))]
+        let _ = &app;
+    }
+    Ok(settings.locale)
 }
 
 #[tauri::command]
