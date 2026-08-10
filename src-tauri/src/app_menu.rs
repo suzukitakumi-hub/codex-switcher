@@ -9,6 +9,7 @@ use tauri::{
 pub(crate) use crate::types::DockDisplayMode;
 use crate::{
     auth::{load_app_settings, save_app_settings},
+    i18n::{tr, MenuStringKey},
     types::{AppSettings, TrayDisplayMode},
 };
 
@@ -176,6 +177,7 @@ fn apply_dock_display_mode<R: Runtime>(app: &AppHandle<R>, mode: DockDisplayMode
 }
 
 fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::Result<Menu<R>> {
+    let locale = settings.locale;
     let pkg_info = app.package_info();
     let config = app.config();
     let about_metadata = AboutMetadata {
@@ -192,13 +194,13 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
 
     let tray_settings = Submenu::with_items(
         app,
-        "Tray",
+        tr(locale, MenuStringKey::TrayItemTray),
         true,
         &[
             &CheckMenuItem::with_id(
                 app,
                 TRAY_ICON_AND_SESSION_ID,
-                "Icon + Session",
+                tr(locale, MenuStringKey::TrayItemIconAndSession),
                 true,
                 settings.tray_display_mode == TrayDisplayMode::IconAndSession,
                 None::<&str>,
@@ -206,7 +208,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
             &CheckMenuItem::with_id(
                 app,
                 TRAY_ACTIVE_USAGE_TEXT_ID,
-                "Hourly + Weekly",
+                tr(locale, MenuStringKey::TrayItemHourlyWeekly),
                 true,
                 settings.tray_display_mode == TrayDisplayMode::ActiveUsageText,
                 None::<&str>,
@@ -214,7 +216,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
             &CheckMenuItem::with_id(
                 app,
                 TRAY_HIDDEN_ID,
-                "Hidden",
+                tr(locale, MenuStringKey::TrayItemHidden),
                 true,
                 settings.tray_display_mode == TrayDisplayMode::Hidden,
                 None::<&str>,
@@ -225,13 +227,13 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
     #[cfg(target_os = "macos")]
     let dock_settings = Submenu::with_items(
         app,
-        "Dock Icon",
+        tr(locale, MenuStringKey::DockItemDockIcon),
         true,
         &[
             &CheckMenuItem::with_id(
                 app,
                 DOCK_SHOW_IN_DOCK_ID,
-                "Show in Dock",
+                tr(locale, MenuStringKey::DockItemShowInDock),
                 true,
                 settings.dock_display_mode == DockDisplayMode::ShowInDock,
                 None::<&str>,
@@ -239,7 +241,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
             &CheckMenuItem::with_id(
                 app,
                 DOCK_MENU_BAR_ONLY_ID,
-                "Menu Bar Only",
+                tr(locale, MenuStringKey::DockItemMenuBarOnly),
                 true,
                 settings.dock_display_mode == DockDisplayMode::MenuBarOnly,
                 None::<&str>,
@@ -248,15 +250,24 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
     )?;
 
     #[cfg(target_os = "macos")]
-    let settings_menu =
-        Submenu::with_items(app, "Settings", true, &[&tray_settings, &dock_settings])?;
+    let settings_menu = Submenu::with_items(
+        app,
+        tr(locale, MenuStringKey::MenuSettings),
+        true,
+        &[&tray_settings, &dock_settings],
+    )?;
 
     #[cfg(not(target_os = "macos"))]
-    let settings_menu = Submenu::with_items(app, "Settings", true, &[&tray_settings])?;
+    let settings_menu = Submenu::with_items(
+        app,
+        tr(locale, MenuStringKey::MenuSettings),
+        true,
+        &[&tray_settings],
+    )?;
 
     let window_menu = Submenu::with_items(
         app,
-        "Window",
+        tr(locale, MenuStringKey::MenuWindow),
         true,
         &[
             &PredefinedMenuItem::minimize(app, None)?,
@@ -267,7 +278,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
         ],
     )?;
 
-    let help_menu = Submenu::with_items(app, "Help", true, &[])?;
+    let help_menu = Submenu::with_items(app, tr(locale, MenuStringKey::MenuHelp), true, &[])?;
 
     Menu::with_items(
         app,
@@ -299,7 +310,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
             )))]
             &Submenu::with_items(
                 app,
-                "File",
+                tr(locale, MenuStringKey::MenuFile),
                 true,
                 &[
                     &PredefinedMenuItem::close_window(app, None)?,
@@ -309,7 +320,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
             )?,
             &Submenu::with_items(
                 app,
-                "Edit",
+                tr(locale, MenuStringKey::MenuEdit),
                 true,
                 &[
                     &PredefinedMenuItem::undo(app, None)?,
@@ -324,7 +335,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
             #[cfg(target_os = "macos")]
             &Submenu::with_items(
                 app,
-                "View",
+                tr(locale, MenuStringKey::MenuView),
                 true,
                 &[&PredefinedMenuItem::fullscreen(app, None)?],
             )?,

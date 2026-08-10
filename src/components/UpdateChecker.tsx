@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import type { Update } from "@tauri-apps/plugin-updater";
 import { isTauriRuntime } from "../lib/platform";
+import { useLocale } from "../lib/i18n/LocaleProvider";
 
 type UpdateStatus =
   | { kind: "idle" }
@@ -11,6 +12,7 @@ type UpdateStatus =
   | { kind: "error"; message: string };
 
 export function UpdateChecker() {
+  const { strings } = useLocale();
   const [status, setStatus] = useState<UpdateStatus>({ kind: "idle" });
   const [dismissed, setDismissed] = useState(false);
 
@@ -102,7 +104,7 @@ export function UpdateChecker() {
           <div className="flex items-start gap-3">
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                Update available: v{status.update.version}
+                {strings.updateChecker.available(status.update.version)}
               </p>
               {status.update.body && (
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 truncate">
@@ -115,13 +117,13 @@ export function UpdateChecker() {
                 onClick={() => setDismissed(true)}
                 className="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 transition-colors"
               >
-                Later
+                {strings.updateChecker.later}
               </button>
               <button
                 onClick={handleDownloadAndInstall}
                 className="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-900 hover:bg-gray-800 dark:bg-gray-100 dark:hover:bg-gray-200 text-white dark:text-gray-900 transition-colors"
               >
-                Update
+                {strings.updateChecker.update}
               </button>
             </div>
           </div>
@@ -130,7 +132,7 @@ export function UpdateChecker() {
         {status.kind === "downloading" && (
           <div>
             <div className="flex items-center justify-between mb-2">
-              <p className="text-sm font-medium text-gray-900 dark:text-gray-100">Downloading update...</p>
+              <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{strings.updateChecker.downloading}</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">
                 {formatBytes(status.downloaded)}
                 {status.total ? ` / ${formatBytes(status.total)}` : ""}
@@ -153,20 +155,20 @@ export function UpdateChecker() {
         {status.kind === "ready" && (
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
-              Update ready. Restart to apply.
+              {strings.updateChecker.ready}
             </p>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => setDismissed(true)}
                 className="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 transition-colors"
               >
-                Later
+                {strings.updateChecker.later}
               </button>
               <button
                 onClick={handleRelaunch}
                 className="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-900 hover:bg-gray-800 dark:bg-gray-100 dark:hover:bg-gray-200 text-white dark:text-gray-900 transition-colors"
               >
-                Restart
+                {strings.updateChecker.restart}
               </button>
             </div>
           </div>
@@ -175,13 +177,13 @@ export function UpdateChecker() {
         {status.kind === "error" && (
           <div className="flex items-center justify-between">
             <p className="text-sm text-red-600 dark:text-red-300">
-              Update failed: {status.message}
+              {strings.updateChecker.failed(status.message)}
             </p>
             <button
               onClick={() => setDismissed(true)}
               className="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 transition-colors shrink-0 ml-2"
             >
-              Dismiss
+              {strings.updateChecker.dismiss}
             </button>
           </div>
         )}

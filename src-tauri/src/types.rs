@@ -36,6 +36,17 @@ pub enum DockDisplayMode {
     MenuBarOnly,
 }
 
+/// UI language for native menus (tray right-click menu, app menu bar). The
+/// frontend has its own locale state; this is read by tray.rs/app_menu.rs
+/// when building native menu strings, which the frontend can't reach.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppLocale {
+    #[default]
+    En,
+    Ja,
+}
+
 fn default_close_behavior_prompt_enabled() -> bool {
     true
 }
@@ -47,6 +58,7 @@ pub struct AppSettings {
     pub dock_display_mode: DockDisplayMode,
     #[serde(default = "default_close_behavior_prompt_enabled")]
     pub close_behavior_prompt_enabled: bool,
+    pub locale: AppLocale,
 }
 
 impl Default for AppSettings {
@@ -55,6 +67,7 @@ impl Default for AppSettings {
             tray_display_mode: TrayDisplayMode::default(),
             dock_display_mode: DockDisplayMode::default(),
             close_behavior_prompt_enabled: true,
+            locale: AppLocale::default(),
         }
     }
 }

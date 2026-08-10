@@ -6,6 +6,7 @@ pub mod app_menu;
 pub mod auth;
 pub mod commands;
 pub mod fsutil;
+pub mod i18n;
 #[cfg(desktop)]
 pub mod tray;
 pub mod types;
@@ -15,11 +16,12 @@ use commands::{
     ack_close_behavior_prompt, add_account_from_file, cancel_login, check_codex_processes,
     complete_close_behavior, complete_login, delete_account, export_accounts_full_encrypted_file,
     export_accounts_slim_text, get_account_usage_stats, get_active_account_info,
-    get_dock_display_mode, get_masked_account_ids, get_usage, hide_tray_window,
+    get_dock_display_mode, get_locale, get_masked_account_ids, get_usage, hide_tray_window,
     import_accounts_full_encrypted_file, import_accounts_slim_text, kill_codex_processes,
     list_accounts, open_main_window, quit_app, refresh_account_metadata,
     refresh_all_accounts_usage, rename_account, report_usage, set_dock_display_mode,
-    set_masked_account_ids, start_login, switch_account, warmup_account, warmup_all_accounts,
+    set_locale, set_masked_account_ids, start_login, switch_account, warmup_account,
+    warmup_all_accounts,
 };
 use tauri::Emitter;
 
@@ -97,6 +99,8 @@ pub fn run() {
             report_usage,
             get_dock_display_mode,
             set_dock_display_mode,
+            get_locale,
+            set_locale,
             complete_close_behavior,
             ack_close_behavior_prompt,
         ])

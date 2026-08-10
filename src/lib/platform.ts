@@ -106,8 +106,8 @@ export async function importFullBackupFile(): Promise<ImportAccountsSummary | nu
   });
 }
 
-export function describeFileSource(source: FileSource | null): string {
-  if (!source) return "No file selected";
+export function describeFileSource(source: FileSource | null, noFileLabel: string): string {
+  if (!source) return noFileLabel;
   return typeof source === "string" ? source : source.name;
 }
 

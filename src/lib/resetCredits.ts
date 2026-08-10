@@ -1,10 +1,18 @@
 import type { AccountResetCredit, AccountResetCredits } from "../types";
+import type { Locale } from "./i18n/locale";
+
+const INTL_LOCALE: Record<Locale, string> = { en: "en-US", ja: "ja-JP" };
 
 interface ResetCreditDateTimeFormatOptions {
   compact?: boolean;
-  locale?: string;
+  locale?: Locale;
   timeZone?: string;
 }
+
+export type ResetCreditDateTimeResult =
+  | { status: "ok"; formatted: string }
+  | { status: "none" }
+  | { status: "invalid" };
 
 function expiryTimestamp(credit: AccountResetCredit): number | null {
   if (!credit.expires_at) return null;
@@ -36,13 +44,13 @@ export function getAvailableResetCredits(
 export function formatResetCreditDateTime(
   expiresAt: string | null,
   options: ResetCreditDateTimeFormatOptions = {},
-): string {
-  if (!expiresAt) return "No expiry";
+): ResetCreditDateTimeResult {
+  if (!expiresAt) return { status: "none" };
 
   const expiry = new Date(expiresAt);
-  if (Number.isNaN(expiry.getTime())) return "Expiry unavailable";
+  if (Number.isNaN(expiry.getTime())) return { status: "invalid" };
 
-  return new Intl.DateTimeFormat(options.locale, {
+  const formatted = new Intl.DateTimeFormat(options.locale ? INTL_LOCALE[options.locale] : undefined, {
     month: "short",
     day: "numeric",
     ...(options.compact ? {} : { year: "numeric" }),
@@ -50,4 +58,6 @@ export function formatResetCreditDateTime(
     minute: "2-digit",
     ...(options.timeZone ? { timeZone: options.timeZone } : {}),
   }).format(expiry);
+
+  return { status: "ok", formatted };
 }
