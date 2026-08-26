@@ -53,7 +53,7 @@ fn refresh_lock_for(account_id: &str) -> Arc<AsyncMutex<()>> {
 /// left in auth.json before deciding whether to spend our refresh token.
 fn reload_account(account: &StoredAccount) -> Result<StoredAccount> {
     if let Err(err) = adopt_external_auth_json_tokens() {
-        println!("[Auth] Could not adopt tokens from auth.json: {err}");
+        crate::diag!("[Auth] Could not adopt tokens from auth.json: {err}");
     }
     Ok(get_account(&account.id)?.unwrap_or_else(|| account.clone()))
 }

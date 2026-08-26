@@ -62,7 +62,7 @@ pub async fn complete_login() -> Result<AccountInfo, String> {
     // since we last looked. Salvage those first or we brick the previous
     // account just by logging into a new one.
     if let Err(err) = adopt_external_auth_json_tokens() {
-        eprintln!("[oauth] Could not adopt tokens from auth.json before adding account: {err}");
+        crate::diag!("[oauth] Could not adopt tokens from auth.json before adding account: {err}");
     }
 
     // Add the account to storage

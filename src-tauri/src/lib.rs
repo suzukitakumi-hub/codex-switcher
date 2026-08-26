@@ -7,6 +7,7 @@ pub mod auth;
 pub mod commands;
 pub mod fsutil;
 pub mod i18n;
+pub mod logutil;
 #[cfg(desktop)]
 pub mod tray;
 pub mod types;
@@ -36,7 +37,7 @@ pub fn run() {
             // while we're closed, so our stored copy is routinely stale by
             // the time we start up. Reconcile before anything can spend it.
             if let Err(err) = auth::adopt_external_auth_json_tokens() {
-                eprintln!("[startup] Could not adopt tokens from auth.json: {err}");
+                crate::diag!("[startup] Could not adopt tokens from auth.json: {err}");
             }
 
             #[cfg(desktop)]

@@ -174,7 +174,7 @@ pub fn adopt_external_auth_json_tokens() -> Result<Option<StoredAccount>> {
         claims.subscription_expires_at,
     )?;
 
-    println!(
+    crate::diag!(
         "[Auth] Adopted rotated tokens written by the Codex app for account {}",
         updated.name
     );

@@ -144,7 +144,7 @@ pub fn switch_account_by_id(account_id: &str) -> Result<(), String> {
     // `refresh_token_reused`. Best-effort — a failure here must not block the
     // switch the user actually asked for.
     if let Err(err) = adopt_external_auth_json_tokens() {
-        eprintln!("[account] Could not adopt tokens from auth.json before switching: {err}");
+        crate::diag!("[account] Could not adopt tokens from auth.json before switching: {err}");
     }
 
     let store = load_accounts().map_err(|e| e.to_string())?;
