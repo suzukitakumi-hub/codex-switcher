@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use chrono::Utc;
 
+use super::{load_accounts, update_account_chatgpt_tokens};
 use crate::fsutil::atomic_write_with_backup;
 use crate::types::{
     parse_chatgpt_id_token_claims, AuthData, AuthDotJson, StoredAccount, TokenData,
@@ -116,6 +117,107 @@ pub fn import_from_auth_json_contents(
     }
 }
 
+/// Adopt tokens the Codex app rotated behind our back.
+///
+/// We are not the only writer of `~/.codex/auth.json`: the Codex desktop app
+/// refreshes its own credentials roughly hourly, and OpenAI's refresh tokens
+/// are single-use — the moment Codex spends one, the copy we hold in
+/// accounts.json is dead. Left alone that poisons the account twice over:
+/// our next refresh fails with `refresh_token_reused`, and the next switch
+/// happily writes our dead token over the live one Codex just obtained,
+/// which is what surfaces to the user as "switching just asks me to log in
+/// again". The per-account lock in `token_refresh` cannot help here — the
+/// competing writer is a different process entirely.
+///
+/// So for the *active* account, auth.json is the source of truth, not our
+/// store. We only ever write auth.json from the store (and re-sync it right
+/// after a refresh), so for that account a refresh token that differs from
+/// ours can only have come from Codex, and is therefore newer.
+///
+/// Returns the updated account when something was actually adopted.
+pub fn adopt_external_auth_json_tokens() -> Result<Option<StoredAccount>> {
+    let Some(auth) = read_current_auth()? else {
+        return Ok(None);
+    };
+    // API-key mode has nothing to rotate.
+    let Some(tokens) = auth.tokens else {
+        return Ok(None);
+    };
+
+    let store = load_accounts()?;
+    let Some(active_id) = store.active_account_id.as_deref() else {
+        return Ok(None);
+    };
+    let Some(active) = store.accounts.iter().find(|a| a.id == active_id) else {
+        return Ok(None);
+    };
+    let claims = parse_chatgpt_id_token_claims(&tokens.id_token);
+    let external_account_id = claims.account_id.clone().or_else(|| tokens.account_id.clone());
+
+    if !should_adopt_auth_json_tokens(
+        active,
+        external_account_id.as_deref(),
+        claims.email.as_deref(),
+        &tokens.refresh_token,
+    ) {
+        return Ok(None);
+    }
+
+    let updated = update_account_chatgpt_tokens(
+        &active.id,
+        tokens.id_token.clone(),
+        tokens.access_token.clone(),
+        tokens.refresh_token.clone(),
+        external_account_id,
+        claims.email,
+        claims.plan_type,
+        claims.subscription_expires_at,
+    )?;
+
+    println!(
+        "[Auth] Adopted rotated tokens written by the Codex app for account {}",
+        updated.name
+    );
+
+    Ok(Some(updated))
+}
+
+/// Whether auth.json's tokens should replace what we hold for `active`.
+///
+/// Split out from the IO so the identity rules stay testable: adopting the
+/// wrong way round would graft one account's credentials onto another.
+fn should_adopt_auth_json_tokens(
+    active: &StoredAccount,
+    external_account_id: Option<&str>,
+    external_email: Option<&str>,
+    external_refresh_token: &str,
+) -> bool {
+    let AuthData::ChatGPT {
+        refresh_token: stored_refresh_token,
+        account_id: stored_account_id,
+        ..
+    } = &active.auth_data
+    else {
+        return false;
+    };
+
+    // Only adopt when auth.json really is the active account. Codex may have
+    // been pointed at a different login entirely (a `codex login` outside
+    // this app), and inheriting those tokens would silently graft one
+    // account's credentials onto another's card.
+    let same_account = match (external_account_id, stored_account_id.as_deref()) {
+        (Some(external), Some(stored)) => external == stored,
+        // Older entries predate us recording account_id; fall back to email.
+        _ => match (external_email, active.email.as_deref()) {
+            (Some(external), Some(stored)) => external.eq_ignore_ascii_case(stored),
+            _ => false,
+        },
+    };
+
+    // An identical refresh token means auth.json is still the copy we wrote.
+    same_account && external_refresh_token != stored_refresh_token
+}
+
 /// Read the current auth.json file if it exists
 pub fn read_current_auth() -> Result<Option<AuthDotJson>> {
     let path = get_codex_auth_file()?;
@@ -143,9 +245,102 @@ pub fn has_active_login() -> Result<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::import_from_auth_json_contents;
+    use super::{import_from_auth_json_contents, should_adopt_auth_json_tokens};
+    use crate::types::StoredAccount;
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
     use serde_json::json;
+
+    fn chatgpt_account(email: &str, account_id: Option<&str>, refresh: &str) -> StoredAccount {
+        StoredAccount::new_chatgpt(
+            "Active".into(),
+            Some(email.to_string()),
+            None,
+            None,
+            "header.payload.signature".into(),
+            "access".into(),
+            refresh.into(),
+            account_id.map(str::to_string),
+        )
+    }
+
+    #[test]
+    fn adopts_rotated_token_for_the_same_account() {
+        let active = chatgpt_account("a@example.com", Some("acct-1"), "ours");
+        assert!(should_adopt_auth_json_tokens(
+            &active,
+            Some("acct-1"),
+            Some("a@example.com"),
+            "rotated-by-codex",
+        ));
+    }
+
+    #[test]
+    fn ignores_auth_json_we_wrote_ourselves() {
+        let active = chatgpt_account("a@example.com", Some("acct-1"), "ours");
+        assert!(!should_adopt_auth_json_tokens(
+            &active,
+            Some("acct-1"),
+            Some("a@example.com"),
+            "ours",
+        ));
+    }
+
+    #[test]
+    fn never_adopts_a_different_account() {
+        let active = chatgpt_account("a@example.com", Some("acct-1"), "ours");
+        assert!(!should_adopt_auth_json_tokens(
+            &active,
+            Some("acct-2"),
+            Some("b@example.com"),
+            "someone-elses",
+        ));
+    }
+
+    #[test]
+    fn account_id_wins_over_a_matching_email() {
+        // Same human, but Codex is logged into a different workspace: the
+        // account_id is what actually scopes the credentials.
+        let active = chatgpt_account("a@example.com", Some("acct-1"), "ours");
+        assert!(!should_adopt_auth_json_tokens(
+            &active,
+            Some("acct-2"),
+            Some("a@example.com"),
+            "other-workspace",
+        ));
+    }
+
+    #[test]
+    fn falls_back_to_email_when_account_id_is_missing() {
+        let active = chatgpt_account("a@example.com", None, "ours");
+        assert!(should_adopt_auth_json_tokens(
+            &active,
+            None,
+            Some("A@Example.com"),
+            "rotated-by-codex",
+        ));
+    }
+
+    #[test]
+    fn refuses_to_guess_when_neither_identifier_is_available() {
+        let active = chatgpt_account("a@example.com", None, "ours");
+        assert!(!should_adopt_auth_json_tokens(
+            &active,
+            None,
+            None,
+            "rotated-by-codex",
+        ));
+    }
+
+    #[test]
+    fn never_adopts_into_an_api_key_account() {
+        let active = StoredAccount::new_api_key("Active".into(), "sk-test".into());
+        assert!(!should_adopt_auth_json_tokens(
+            &active,
+            Some("acct-1"),
+            Some("a@example.com"),
+            "rotated-by-codex",
+        ));
+    }
 
     fn auth_json(payload: serde_json::Value, account_id: &str) -> String {
         let payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).unwrap());

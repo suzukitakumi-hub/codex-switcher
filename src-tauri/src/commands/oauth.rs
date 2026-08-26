@@ -6,7 +6,8 @@ use tokio::sync::oneshot;
 
 use crate::auth::oauth_server::{start_oauth_login, wait_for_oauth_login, OAuthLoginResult};
 use crate::auth::{
-    add_account, load_accounts, set_active_account, switch_to_account, touch_account,
+    add_account, adopt_external_auth_json_tokens, load_accounts, set_active_account,
+    switch_to_account, touch_account,
 };
 use crate::types::{AccountInfo, OAuthLoginInfo};
 
@@ -55,6 +56,14 @@ pub async fn complete_login() -> Result<AccountInfo, String> {
     let account = wait_for_oauth_login(pending.rx)
         .await
         .map_err(|e| e.to_string())?;
+
+    // Adding an account makes it active, which overwrites auth.json — and the
+    // account being displaced may have had its tokens rotated by the Codex app
+    // since we last looked. Salvage those first or we brick the previous
+    // account just by logging into a new one.
+    if let Err(err) = adopt_external_auth_json_tokens() {
+        eprintln!("[oauth] Could not adopt tokens from auth.json before adding account: {err}");
+    }
 
     // Add the account to storage
     let stored = add_account(account).map_err(|e| e.to_string())?;
