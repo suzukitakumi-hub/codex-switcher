@@ -32,6 +32,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            // The Codex app keeps refreshing the active account's tokens
+            // while we're closed, so our stored copy is routinely stale by
+            // the time we start up. Reconcile before anything can spend it.
+            if let Err(err) = auth::adopt_external_auth_json_tokens() {
+                eprintln!("[startup] Could not adopt tokens from auth.json: {err}");
+            }
+
             #[cfg(desktop)]
             {
                 app.handle()

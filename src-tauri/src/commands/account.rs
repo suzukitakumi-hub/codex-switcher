@@ -1,9 +1,9 @@
 //! Account management Tauri commands
 
 use crate::auth::{
-    add_account, create_chatgpt_account_from_refresh_token, get_active_account,
-    import_from_auth_json, import_from_auth_json_contents, load_accounts, remove_account,
-    save_accounts, set_active_account, switch_to_account, touch_account,
+    add_account, adopt_external_auth_json_tokens, create_chatgpt_account_from_refresh_token,
+    get_active_account, import_from_auth_json, import_from_auth_json_contents, load_accounts,
+    remove_account, save_accounts, set_active_account, switch_to_account, touch_account,
 };
 use crate::types::{AccountInfo, AccountsStore, AuthData, ImportAccountsSummary, StoredAccount};
 
@@ -137,6 +137,16 @@ pub async fn switch_account(account_id: String) -> Result<(), String> {
 }
 
 pub fn switch_account_by_id(account_id: &str) -> Result<(), String> {
+    // Before we overwrite auth.json, salvage whatever the Codex app rotated
+    // for the account we're switching *away* from. Skipping this is what
+    // used to brick the outgoing account: we'd write our stale refresh token
+    // over the live one, and every later refresh of that account failed with
+    // `refresh_token_reused`. Best-effort — a failure here must not block the
+    // switch the user actually asked for.
+    if let Err(err) = adopt_external_auth_json_tokens() {
+        eprintln!("[account] Could not adopt tokens from auth.json before switching: {err}");
+    }
+
     let store = load_accounts().map_err(|e| e.to_string())?;
 
     // Find the account

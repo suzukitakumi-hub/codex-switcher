@@ -9,7 +9,10 @@ use chrono::Utc;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::{sleep, Duration};
 
-use super::{get_account, load_accounts, switch_to_account, update_account_chatgpt_tokens};
+use super::{
+    adopt_external_auth_json_tokens, get_account, load_accounts, switch_to_account,
+    update_account_chatgpt_tokens,
+};
 use crate::types::{parse_chatgpt_id_token_claims, AuthData, StoredAccount};
 
 const DEFAULT_ISSUER: &str = "https://auth.openai.com";
@@ -44,7 +47,14 @@ fn refresh_lock_for(account_id: &str) -> Arc<AsyncMutex<()>> {
 /// Re-read this account from disk. Used after acquiring the per-account
 /// refresh lock, since another caller may have refreshed (and rotated) its
 /// tokens while we were waiting.
+///
+/// The competing caller isn't always us: for the active account the Codex app
+/// refreshes the same credentials on its own schedule, so pick up anything it
+/// left in auth.json before deciding whether to spend our refresh token.
 fn reload_account(account: &StoredAccount) -> Result<StoredAccount> {
+    if let Err(err) = adopt_external_auth_json_tokens() {
+        println!("[Auth] Could not adopt tokens from auth.json: {err}");
+    }
     Ok(get_account(&account.id)?.unwrap_or_else(|| account.clone()))
 }
 
