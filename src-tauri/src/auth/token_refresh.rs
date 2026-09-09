@@ -1,7 +1,9 @@
 //! ChatGPT OAuth token refresh helpers
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex as StdMutex};
+use std::time::Instant;
 
 use anyhow::{Context, Result};
 use base64::Engine;
@@ -10,9 +12,10 @@ use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::{sleep, Duration};
 
 use super::{
-    adopt_external_auth_json_tokens, get_account, load_accounts, switch_to_account,
+    adopt_external_auth_json_tokens, get_account, get_config_dir, load_accounts, switch_to_account,
     update_account_chatgpt_tokens,
 };
+use crate::fsutil::FileLock;
 use crate::types::{parse_chatgpt_id_token_claims, AuthData, StoredAccount};
 
 const DEFAULT_ISSUER: &str = "https://auth.openai.com";
@@ -31,6 +34,23 @@ const EXPIRY_SKEW_SECONDS: i64 = 60;
 /// This serializes refreshes per account: a caller that loses the race waits
 /// for the winner to finish, then re-reads the just-refreshed tokens from
 /// disk instead of trying to spend the same refresh token again.
+///
+/// Note what this static cannot do. It is process-local, so it only coordinates
+/// tasks inside one copy of the app. Two copies were later found running at
+/// once — the app had no single-instance guard, so a second click on the
+/// Explorer shortcut simply started a second process — and two processes get two
+/// independent lock tables that know nothing about each other. Each one
+/// evaluates warmup on its own 30-second timer and polls usage on its own
+/// schedule, so they raced to spend the same single-use refresh token and the
+/// loser got `refresh_token_reused` → 401 → a dead stored token and a forced
+/// re-login. That is the same race this static fixed in v0.3.1, reappearing one
+/// level up.
+///
+/// The fix has two halves: a single-instance guard so a second process is not
+/// normally started at all (see `lib.rs`), and the per-account cross-process
+/// file lock below for every case that guard does not cover — the `codex-web`
+/// binary, an app started before the guard shipped, or any other holder of the
+/// same `~/.codex-switcher/accounts.json`.
 static ACCOUNT_REFRESH_LOCKS: LazyLock<StdMutex<HashMap<String, Arc<AsyncMutex<()>>>>> =
     LazyLock::new(|| StdMutex::new(HashMap::new()));
 
@@ -42,6 +62,114 @@ fn refresh_lock_for(account_id: &str) -> Arc<AsyncMutex<()>> {
         .entry(account_id.to_string())
         .or_insert_with(|| Arc::new(AsyncMutex::new(())))
         .clone()
+}
+
+/// How long to wait for another process to finish its refresh before going
+/// ahead without the cross-process lock.
+///
+/// A refresh is one HTTP round trip to auth.openai.com plus an atomic write, so
+/// a healthy holder releases in well under a second. The ceiling is set by
+/// `refresh_tokens_with_refresh_token`, which retries a failed send up to three
+/// times with backoff, so a holder on a bad network can legitimately hold the
+/// lock for several seconds.
+const CROSS_PROCESS_LOCK_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Poll interval while waiting. `FileLock::try_acquire` never blocks, so this is
+/// a plain async sleep and does not tie up a runtime worker. OS advisory locks
+/// have no "wait with a timeout" primitive, which is why this polls rather than
+/// taking a blocking lock and hoping it returns.
+const CROSS_PROCESS_LOCK_POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Path of the cross-process refresh lock file for one account.
+///
+/// Keyed per account, exactly like `ACCOUNT_REFRESH_LOCKS`: two different
+/// accounts have unrelated refresh tokens, so refreshing one must never wait on
+/// the other. Lock files live in a `locks/` subdirectory of the config
+/// directory that `get_config_dir` already resolves, so they land beside
+/// `accounts.json` in whichever home directory this user actually has and stay
+/// out of the way of the config files themselves.
+fn cross_process_refresh_lock_path(account_id: &str) -> Result<PathBuf> {
+    // Account ids are generated as UUIDs, but accounts.json is a hand-editable
+    // file, so nothing guarantees that. Reduce the id to characters that are
+    // safe in a filename rather than trusting it to be one.
+    let safe_id: String = account_id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+
+    Ok(get_config_dir()?
+        .join("locks")
+        .join(format!("refresh-{safe_id}.lock")))
+}
+
+/// Take the cross-process refresh lock for one account, waiting up to
+/// `CROSS_PROCESS_LOCK_TIMEOUT`.
+///
+/// `None` means we are proceeding *without* the lock. That is deliberate: the
+/// point of this lock is to save a refresh token, and hanging a user-visible
+/// action forever — or failing it outright — because some other process is
+/// wedged or because the lock file is unusable would be a worse outcome than the
+/// duplicate refresh it is trying to prevent. Every caller still re-reads the
+/// account from disk before deciding to refresh, so the unlocked path is exactly
+/// the pre-existing behavior rather than something new and worse.
+///
+/// Logging here goes through `diag!` rather than `println!` on purpose: the
+/// Windows release binary has no console, where `println!` panics on the failed
+/// write (see `logutil`). A panic on the give-up path would turn this function's
+/// whole "degrade gracefully" contract into a hard failure.
+async fn acquire_cross_process_refresh_lock(account: &StoredAccount) -> Option<FileLock> {
+    let path = match cross_process_refresh_lock_path(&account.id) {
+        Ok(path) => path,
+        Err(err) => {
+            crate::diag!(
+                "[Auth] Could not resolve the refresh lock path for account {}, \
+                 continuing without cross-process coordination: {err}",
+                account.name
+            );
+            return None;
+        }
+    };
+
+    let deadline = Instant::now() + CROSS_PROCESS_LOCK_TIMEOUT;
+
+    loop {
+        match FileLock::try_acquire(&path) {
+            Ok(Some(lock)) => return Some(lock),
+            Ok(None) => {}
+            Err(err) => {
+                crate::diag!(
+                    "[Auth] Refresh lock {} is unusable, continuing without \
+                     cross-process coordination: {err}",
+                    path.display()
+                );
+                return None;
+            }
+        }
+
+        if Instant::now() >= deadline {
+            // Loud on purpose. Reaching here means another process held this
+            // account's refresh lock for the entire timeout, which normally
+            // means a second copy of the app is running and is the situation
+            // that kills refresh tokens.
+            crate::diag!(
+                "[Auth] WARNING: waited {}s for another process to finish refreshing account {} \
+                 and gave up; proceeding without the cross-process lock. Another copy of Codex \
+                 Switcher is probably running — close it, because concurrent refreshes can \
+                 invalidate this account's refresh token and force a re-login.",
+                CROSS_PROCESS_LOCK_TIMEOUT.as_secs(),
+                account.name
+            );
+            return None;
+        }
+
+        sleep(CROSS_PROCESS_LOCK_POLL_INTERVAL).await;
+    }
 }
 
 /// Re-read this account from disk. Used after acquiring the per-account
@@ -77,8 +205,21 @@ pub async fn ensure_chatgpt_tokens_fresh(account: &StoredAccount) -> Result<Stor
     let lock = refresh_lock_for(&account.id);
     let _guard = lock.lock().await;
 
+    // Nested inside the process-local mutex rather than replacing it. The two
+    // locks solve different problems and both are needed: the mutex above is
+    // the cheap, correct way to serialize the many tasks *inside* this process
+    // (usage polling, warmup, account stats), while the file lock below is the
+    // only thing that can serialize us against a *second process* holding the
+    // same accounts.json. Doing it in this order also means the many in-process
+    // callers collapse into a single file-lock acquisition instead of all
+    // queueing on the filesystem.
+    let _cross_process_guard = acquire_cross_process_refresh_lock(account).await;
+
     // Another caller may have refreshed this account while we waited on the
-    // lock; always decide freshness from the latest tokens on disk.
+    // locks; always decide freshness from the latest tokens on disk. Kept
+    // *inside* the file lock, which is what makes losing the race cheap: by the
+    // time we get here the winner has already persisted its new tokens, so we
+    // read them and return without spending anything.
     let latest = reload_account(account)?;
     let access_token = match &latest.auth_data {
         AuthData::ApiKey { .. } => return Ok(latest),
@@ -105,6 +246,12 @@ pub async fn refresh_chatgpt_tokens(account: &StoredAccount) -> Result<StoredAcc
     let lock = refresh_lock_for(&account.id);
     let _guard = lock.lock().await;
 
+    // Same nesting as ensure_chatgpt_tokens_fresh: process-local mutex first,
+    // then the cross-process file lock, then the on-disk re-check below. This
+    // is the path that actually spends the refresh token, so it is the one that
+    // most needs to be exclusive against a second process.
+    let _cross_process_guard = acquire_cross_process_refresh_lock(account).await;
+
     let latest = reload_account(account)?;
 
     // Callers usually reach this after seeing the caller's copy of the
@@ -112,6 +259,10 @@ pub async fn refresh_chatgpt_tokens(account: &StoredAccount) -> Result<StoredAcc
     // the race and refreshed while we waited on the lock, the stored access
     // token will have moved on from what we were called with — use that
     // instead of spending the (already-rotated) refresh token a second time.
+    //
+    // With the file lock held, "another caller" now covers another *process*
+    // too, so this check is what turns a lost cross-process race into a free
+    // token read instead of a `refresh_token_reused` failure.
     let already_refreshed = match (&account.auth_data, &latest.auth_data) {
         (
             AuthData::ChatGPT {

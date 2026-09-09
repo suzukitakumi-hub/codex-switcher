@@ -4,7 +4,9 @@ use crate::api::usage::{
     fetch_chatgpt_account_metadata, get_account_usage, refresh_all_usage,
     warmup_account as send_warmup,
 };
-use crate::auth::{get_account, load_accounts, refresh_chatgpt_tokens, update_account_metadata};
+use crate::auth::{
+    ensure_chatgpt_tokens_fresh, get_account, load_accounts, update_account_metadata,
+};
 use crate::types::{AccountInfo, AuthData, UsageInfo, WarmupSummary};
 use futures::{stream, StreamExt};
 
@@ -32,7 +34,7 @@ pub async fn get_usage(app: tauri::AppHandle, account_id: String) -> Result<Usag
 }
 
 /// Force-refresh account metadata for a specific account.
-/// For ChatGPT accounts this refreshes OAuth tokens and pulls live subscription metadata.
+/// For ChatGPT accounts this pulls live subscription metadata.
 /// For API key accounts this is a no-op.
 #[tauri::command]
 pub async fn refresh_account_metadata(account_id: String) -> Result<AccountInfo, String> {
@@ -43,7 +45,19 @@ pub async fn refresh_account_metadata(account_id: String) -> Result<AccountInfo,
     let updated = match &account.auth_data {
         AuthData::ApiKey { .. } => account,
         AuthData::ChatGPT { .. } => {
-            let refreshed = refresh_chatgpt_tokens(&account)
+            // This used to call refresh_chatgpt_tokens, which rotates the
+            // single-use refresh token unconditionally. Nothing here needs a
+            // *new* token — the only use of the result is authenticating the
+            // accounts/check call below, which needs a *valid* one — and the
+            // plan/expiry that a refresh would decode from the new id_token are
+            // immediately overwritten with the live values fetched right after.
+            //
+            // It was expensive: the main window's Refresh button calls this once
+            // per account, so every click rotated every account's refresh token,
+            // and each rotation is a chance to lose the race and land on
+            // `refresh_token_reused`. ensure_ only refreshes when the access
+            // token is actually expired or within EXPIRY_SKEW_SECONDS of it.
+            let refreshed = ensure_chatgpt_tokens_fresh(&account)
                 .await
                 .map_err(|e| e.to_string())?;
             let live_metadata = fetch_chatgpt_account_metadata(&refreshed)

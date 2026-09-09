@@ -28,7 +28,38 @@ use tauri::Emitter;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    #[allow(unused_mut)]
+    let mut builder = tauri::Builder::default();
+
+    // Two copies of codex-switcher.exe were observed running at the same time,
+    // both started from the Explorer shortcut 37 minutes apart. Without a
+    // single-instance guard a second click launches a second process instead of
+    // surfacing the window that already exists, and that is not merely an
+    // untidy duplicate: see the header comment in auth::token_refresh for how a
+    // second process races the first for the same single-use refresh token and
+    // leaves the account needing a full re-login.
+    //
+    // tauri-plugin-single-instance has to be registered before every other
+    // plugin (Tauri's own guidance), so this block sits ahead of the chain
+    // below rather than being appended to it.
+    #[cfg(desktop)]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            // This app lives in the tray and is routinely closed-to-tray, so
+            // the surviving instance usually has no window on screen. Letting
+            // the second launch no-op would look exactly like a dead shortcut,
+            // so reveal what we already have instead.
+            //
+            // restore_main_window is the same helper the tray's Open item and
+            // the macOS Dock Reopen event call (it hides the tray popup, then
+            // shows/unminimizes/focuses the main window). Calling it rather
+            // than repeating those steps here keeps a second launch and a tray
+            // click from drifting apart later.
+            commands::restore_main_window(app);
+        }));
+    }
+
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
